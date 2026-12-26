@@ -3,20 +3,46 @@
 #include <algorithm>
 #include <map>
 #include <queue>
+// 大きな共通オフセットが分散を丸めてしまわないよう、2のべきで
+// 正規化してから先頭値との差を保持する。平均を元の単位に丸め直すのは返却時だけ。
+struct Column {
+    vector<double> values;
+    int exponent = 0;
+    double origin = 0, meanOffset = 0, squares = 0;
+    explicit Column(const Value& input){
+        int n=len(input);
+        check(n>0,"データが空です");
+        double largest=0;
+        for(int i=0;i<n;i++) largest=max(largest,abs(num(at(input,i))));
+        frexp(largest,&exponent);
+        origin=scalbn(num(at(input,0)),-exponent);
+        values.reserve(n);
+        double sum=0,compensation=0;
+        for(int i=0;i<n;i++){
+            double offset=scalbn(num(at(input,i)),-exponent)-origin;
+            values.push_back(offset);
+            double corrected=offset-compensation,next=sum+corrected;
+            compensation=(next-sum)-corrected;
+            sum=next;
+        }
+        meanOffset=sum/n;
+        for(double& v:values){v-=meanOffset;squares=fma(v,v,squares);}
+    }
+    double mean()const{return scalbn(origin+meanOffset,exponent);}
+    double deviation()const{return scalbn(sqrt(squares/values.size()),exponent);}
+};
 static Value fit(int,Args a){
     int n=len(a[0]);
     check(n>=2 && len(a[1])==n,"同じ長さの2点以上のデータが必要です");
-    // 逐次平均を使い、大きなオフセットによる桁落ちを抑える。
-    double mx=0,my=0,xx=0,xy=0;
-    for(int i=0;i<n;i++){
-        double x=num(at(a[0],i)),y=num(at(a[1],i)),dx=x-mx;
-        mx+=dx/(i+1);
-        my+=(y-my)/(i+1);
-        xx+=dx*(x-mx);
-        xy+=dx*(y-my);
-    }
-    check(xx>0 && isfinite(xx),"説明変数の分散が不正です");
-    double slope=xy/xx,bias=my-slope*mx;
+    Column x(a[0]),y(a[1]);
+    check(x.squares>0,"説明変数の分散が不正です");
+    double product=0;
+    for(int i=0;i<n;i++) product=fma(x.values[i],y.values[i],product);
+    double normalized=product/x.squares;
+    double slope=scalbn(normalized,y.exponent-x.exponent);
+    // 切片を2つの丸め済みの平均から引き算せず、基準点と中心から復元する。
+    double bias=fma(-slope,num(at(a[0],0)),num(at(a[1],0)))+
+                scalbn(fma(-normalized,x.meanOffset,y.meanOffset),y.exponent);
     check(isfinite(slope)&&isfinite(bias),"計算範囲外です");
     auto model=hajimu_array();
     hajimu_array_push(&model,hajimu_number(slope));
@@ -33,8 +59,11 @@ static Value rmse(int,Args a){
     int n=len(a[0]);
     check(n>0 && len(a[1])==n,"実測値と予測値の数を揃えてください");
     double total=0;
-    for(int i=0;i<n;i++)
-        total=hypot(total,(num(at(a[0],i))-num(at(a[1],i)))/sqrt(double(n)));
+    double root=sqrt(double(n));
+    for(int i=0;i<n;i++){
+        double x=num(at(a[0],i)),y=num(at(a[1],i)),d=x-y;
+        total=hypot(total,isfinite(d)?d/root:x/root-y/root);
+    }
     check(isfinite(total),"計算範囲外です");
     return hajimu_number(total);
 }
@@ -73,16 +102,12 @@ static Value classify(int,Args a){
 static Value scaleFit(int,Args a){
     int n=len(a[0]);
     check(n>0,"学習データが空です");
-    double mean=0, sum=0;
-    for(int i=0;i<n;i++){
-        double x=num(at(a[0],i)),delta=x-mean;
-        mean+=delta/(i+1);
-        sum+=delta*(x-mean);
-    }
-    check(isfinite(mean) && isfinite(sum) && sum>=0,"標準偏差が計算範囲外です");
+    Column values(a[0]);
+    double scale=values.squares==0?1:values.deviation();
+    check(isfinite(scale) && scale>0,"標準偏差が計算範囲外です");
     auto model=hajimu_array();
-    hajimu_array_push(&model,hajimu_number(mean));
-    hajimu_array_push(&model,hajimu_number(sum==0?1:sqrt(sum/n)));
+    hajimu_array_push(&model,hajimu_number(values.mean()));
+    hajimu_array_push(&model,hajimu_number(scale));
     return model;
 }
 template<bool inverse> static Value transformColumn(int,Args a){
@@ -104,22 +129,27 @@ enum class Metric { Accuracy, MAE, R2 };
 template<Metric mode> static Value measure(int,Args a){
     int n=len(a[0]);
     check(n>0 && len(a[1])==n,"実測値と予測値の数を揃えてください");
-    double total=0,mean=0,variance=0;
-    for(int i=0;i<n;i++){
+    double total=0;
+    if constexpr(mode==Metric::R2){
+        Column actual(a[0]);
+        check(actual.squares>0,"決定係数には異なる実測値が必要です");
+        for(int i=0;i<n;i++){
+            double x=num(at(a[0],i)),y=num(at(a[1],i));
+            // 近い値の差は先に取り、桁あふれする場合だけ正規化してから引く。
+            double diff=x-y;
+            double residual=isfinite(diff)?scalbn(diff,-actual.exponent):
+                scalbn(x,-actual.exponent)-scalbn(y,-actual.exponent);
+            total=hypot(total,residual);
+        }
+        double ratio=total/sqrt(actual.squares);
+        total=fma(-ratio,ratio,1.0);
+    } else for(int i=0;i<n;i++){
         double x=num(at(a[0],i)),y=num(at(a[1],i));
         if constexpr(mode==Metric::Accuracy) total+=x==y;
-        else if constexpr(mode==Metric::MAE) total+=abs(x-y)/n;
         else {
-            double delta=x-mean;
-            mean+=delta/(i+1);
-            variance+=delta*(x-mean);
-            total=hypot(total,x-y);
+            double d=x-y;
+            total+=isfinite(d)?abs(d)/n:abs(x/n-y/n);
         }
-    }
-    if constexpr(mode==Metric::R2){
-        check(variance>0 && isfinite(variance),"決定係数には異なる実測値が必要です");
-        double ratio=total/sqrt(variance);
-        total=1-ratio*ratio;
     }
     if constexpr(mode==Metric::Accuracy) total/=n;
     check(isfinite(total),"評価値が計算範囲外です");
