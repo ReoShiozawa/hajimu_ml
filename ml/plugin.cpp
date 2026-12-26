@@ -6,30 +6,33 @@
 // 大きな共通オフセットが分散を丸めてしまわないよう、2のべきで
 // 正規化してから先頭値との差を保持する。平均を元の単位に丸め直すのは返却時だけ。
 struct Column {
-    vector<double> values;
+    const Value& input;
+    int count;
     int exponent = 0;
     double origin = 0, meanOffset = 0, squares = 0;
-    explicit Column(const Value& input){
-        int n=len(input);
-        check(n>0,"データが空です");
+    explicit Column(const Value& data):input(data),count(len(data)){
+        check(count>0,"データが空です");
         double largest=0;
-        for(int i=0;i<n;i++) largest=max(largest,abs(num(at(input,i))));
+        for(int i=0;i<count;i++) largest=max(largest,abs(num(at(input,i))));
         frexp(largest,&exponent);
         origin=scalbn(num(at(input,0)),-exponent);
-        values.reserve(n);
         double sum=0,compensation=0;
-        for(int i=0;i<n;i++){
+        for(int i=0;i<count;i++){
             double offset=scalbn(num(at(input,i)),-exponent)-origin;
-            values.push_back(offset);
             double corrected=offset-compensation,next=sum+corrected;
             compensation=(next-sum)-corrected;
             sum=next;
         }
-        meanOffset=sum/n;
-        for(double& v:values){v-=meanOffset;squares=fma(v,v,squares);}
+        meanOffset=sum/count;
+        for(int i=0;i<count;i++){
+            double v=centered(i);
+            squares=fma(v,v,squares);
+        }
     }
+    // 入力は借用済み。再走査しても列長に比例する作業領域は確保しない。
+    double centered(int i)const{return (scalbn(num(at(input,i)),-exponent)-origin)-meanOffset;}
     double mean()const{return scalbn(origin+meanOffset,exponent);}
-    double deviation()const{return scalbn(sqrt(squares/values.size()),exponent);}
+    double deviation()const{return scalbn(sqrt(squares/count),exponent);}
 };
 static Value fit(int,Args a){
     int n=len(a[0]);
@@ -37,7 +40,7 @@ static Value fit(int,Args a){
     Column x(a[0]),y(a[1]);
     check(x.squares>0,"説明変数の分散が不正です");
     double product=0;
-    for(int i=0;i<n;i++) product=fma(x.values[i],y.values[i],product);
+    for(int i=0;i<n;i++) product=fma(x.centered(i),y.centered(i),product);
     double normalized=product/x.squares;
     double slope=scalbn(normalized,y.exponent-x.exponent);
     // 切片を2つの丸め済みの平均から引き算せず、基準点と中心から復元する。
