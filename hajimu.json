@@ -4,6 +4,7 @@
   "version": "0.2.1",
   "description": "標準化、単回帰、k近傍分類、回帰・分類評価",
   "author": "HajimuProject開発チーム",
+  "license": "MIT",
   "language": "C++17",
   "entry": "hajimu_ml.hjp",
   "platforms": [
