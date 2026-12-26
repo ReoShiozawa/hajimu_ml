@@ -1,40 +1,72 @@
 # hajimu_ml
 
-単回帰と予測、RMSE、k近傍分類。外部依存なし。knn の学習データは行ごとの数値配列、ラベルは数値。同票は最近傍を優先。
+Regression and classification for Hajimu · [v0.2.1](https://github.com/ReoShiozawa/hajimu_ml/releases/tag/v0.2.1) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
 
-C++17 と make でビルド。失敗時は直後の `エラー()` / `last_error()` で確認してください。
+単回帰、標準化、k近傍分類と評価指標を数値配列だけで利用できます。Pythonや外部の学習フレームワークは不要です。
+
+## 導入
+
+[はじむ](https://github.com/ReoShiozawa/hajimu) v1.5.2 と最新の署名付き公式レジストリで確認しています。対象は macOS arm64、Ubuntu 24.04 x64、Windows x64 です。
+
+```sh
+# 新しいディレクトリでのみ初期化
+hajimu pkg init
+hajimu pkg add hajimu_ml
+hajimu pkg audit
+```
+
+既存プロジェクトは初期化せず、更新時は `hajimu pkg update hajimu_ml` を実行します。名前が見つからない場合は[公式一覧の更新と実行環境の準備](https://github.com/ReoShiozawa/hajimu/blob/main/docs/PACKAGE_MANAGEMENT_V2.md)を確認してください。
+
+追加のサードパーティーライブラリは不要です。Windowsでは公式本体に付属するランタイムを使用します。
+
+## 最初のプログラム
+
+回帰モデルは [傾き, 切片] です。評価データに学習時と同じ変換を適用するため、scale_fit は学習データだけで実行します。
+
+[examples/quickstart.jp](examples/quickstart.jp) をプロジェクト直下で `hajimu quickstart.jp` として実行します。
 
 ```jp
 取り込む "hajimu_ml" として P
-変数 model = P["linear_fit"]([1,2,3],[3,5,7])
-表示(P["predict"](model,4))
-表示(P["rmse"]([1,2],[3,4]))
-表示(P["近傍分類"]([[0,0],[1,1],[9,9]],[0,0,1],[8,9],1))
-P["knn"]([[0]],[1],[1],2)
-表示(P["last_error"]() != "")
-P["単回帰"]([1,1],[2,3])
-表示(P["エラー"]() != "")
+変数 model = P["単回帰"]([1,2,3],[3,5,7])
+表示(P["予測"](model,4))
+表示(P["正解率"]([0,1,1,0],[0,1,0,0]))
 ```
 
-検証: `python3 stress.py ml /path/to/nihongo`。
+出力例：
 
-## 0.2.0
-
-数値の一次元配列を列ごとに渡します。標準化学習/scale_fit は [平均, 母標準偏差] を返し、定数列では尺度を1にします。標準化/transform と標準化解除/inverse_transform の引数は (列, モデル) です。学習用の列だけでモデルを作り、検証用の列には再学習せず同じモデルを使います。
-
-正解率/accuracy、平均絶対誤差/mae、決定係数/r2 は (実測値, 予測値) の順です。実測値が定数なら決定係数は未定義です。近傍分類は上位k件だけを保持します。
-
-```jp
-変数 scale_model = P["標準化学習"]([10,14])
-変数 scaled = P["transform"]([10,12,16],scale_model)
-表示(scaled[0])
-表示(scaled[2])
-表示(P["inverse_transform"](scaled,scale_model)[2])
-表示(P["正解率"]([1,2,1,2],[1,2,0,0]))
-表示(P["r2"]([1,2,3],[1,2,3]))
-表示(P["mae"]([1,2,3],[0,2,5]))
-表示(P["knn"]([[1],[1],[2]],[4,5,5],[1],2))
-表示(P["scale_fit"]([7,7])[1])
+```text
+9
+0.75
 ```
 
-大きな基準値の周りに小さな差がある列は、基準値を引いてから分散・共分散を計算します。入力の精度は倍精度浮動小数点数です。入力時点で同じ値に丸められた差を復元することはできません。
+## API
+
+日本語名と英語名は同じ関数です。引数の順序も共通です。
+
+| 日本語 | 英語と引数 |
+|---|---|
+| `近傍分類` | `knn(rows, labels, sample, k)` |
+| `二乗平均平方根誤差` | `rmse(actual, predicted)` |
+| `単回帰` | `linear_fit(x, y)` |
+| `予測` | `predict(model, x)` |
+| `標準化学習` | `scale_fit(values)` |
+| `標準化` | `transform(values, model)` |
+| `標準化解除` | `inverse_transform(values, model)` |
+| `正解率` | `accuracy(actual, predicted)` |
+| `平均絶対誤差` | `mae(actual, predicted)` |
+| `決定係数` | `r2(actual, predicted)` |
+| `エラー` | `last_error()` |
+
+失敗時は次の操作の前に `P["エラー"]()` を確認してください。通常の戻り値が偽、空配列、0の場合と区別できます。制限とデータ形式は[技術資料](docs/usage.md)を参照してください。
+
+## 開発とテスト
+
+C++17、make、Python 3を使います。リポジトリ直下で実行してください。
+
+```sh
+make
+python3 stress.py ml /path/to/nihongo
+python3 tests/regression.py /path/to/nihongo
+```
+
+修正PRには、変更前に失敗して変更後に成功する最小の例を添えてください。[不具合報告](https://github.com/ReoShiozawa/hajimu_ml/issues/new)にはOS、はじむとパッケージの版、期待結果、実際の出力を記載し、認証情報や個人データは除いてください。
