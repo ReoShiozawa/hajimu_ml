@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "name": "hajimu_ml",
+  "version": "0.1.0",
+  "description": "単回帰と予測、RMSE、k近傍分類",
+  "author": "HajimuProject開発チーム",
+  "language": "C++17",
+  "entry": "hajimu_ml.hjp",
+  "platforms": [
+    "macos",
+    "linux",
+    "windows"
+  ],
+  "dependencies": {},
+  "build": "make",
+  "repository": "https://github.com/ReoShiozawa/hajimu_ml"
+}
