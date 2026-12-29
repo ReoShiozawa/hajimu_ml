@@ -1,8 +1,12 @@
 # hajimu_ml
 
-Regression and classification for Hajimu · [v0.2.1](https://github.com/ReoShiozawa/hajimu_ml/releases/tag/v0.2.1) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
+Regression and classification for Hajimu · [v0.3.0](https://github.com/ReoShiozawa/hajimu_ml/releases/tag/v0.3.0) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
 
 単回帰、標準化、k近傍分類と評価指標を数値配列だけで利用できます。Pythonや外部の学習フレームワークは不要です。
+
+v0.3.0: [分割、回帰、二値評価、重心分類、k-means、モデル保存・読込 / Training and persistence](docs/usage.md)。
+
+v0.3.0の追加機能: [決定木・ランダムフォレスト、交差検証、主成分分析 / Trees, cross-validation and PCA](docs/usage.md)。
 
 ## 導入
 
@@ -64,9 +68,7 @@ hajimu pkg audit
 C++17、make、Python 3を使います。リポジトリ直下で実行してください。
 
 ```sh
-make
-python3 stress.py ml /path/to/nihongo
-python3 tests/regression.py /path/to/nihongo
+make test HAJIMU=/path/to/nihongo
 ```
 
 修正PRには、変更前に失敗して変更後に成功する最小の例を添えてください。[不具合報告](https://github.com/ReoShiozawa/hajimu_ml/issues/new)にはOS、はじむとパッケージの版、期待結果、実際の出力を記載し、認証情報や個人データは除いてください。

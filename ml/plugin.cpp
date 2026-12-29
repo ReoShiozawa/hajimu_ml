@@ -1,4 +1,4 @@
-#define PACKAGE_VERSION "0.2.1"
+#define PACKAGE_VERSION "0.3.0"
 #include "common.hpp"
 #include <algorithm>
 #include <map>
@@ -158,7 +158,26 @@ template<Metric mode> static Value measure(int,Args a){
     check(isfinite(total),"評価値が計算範囲外です");
     return hajimu_number(total);
 }
+#include "workflow.hpp"
+#include "cv.hpp"
 PLUGIN("hajimu_ml",
+    API("決定木学習","tree_fit",trainTrees<0>,3),
+    API("ランダムフォレスト学習","random_forest_fit",trainTrees<1>,5),
+    API("回帰木学習","regression_tree_fit",trainTrees<2>,3),
+    API("回帰森林学習","regression_forest_fit",trainTrees<3>,5),
+    API("交差検証","cross_validate",crossValidate,5),
+    API("主成分分析","pca_fit",pcaFit,2),
+    API("主成分変換","pca_transform",project<0>,2),
+    API("主成分逆変換","pca_inverse_transform",project<1>,2),
+    API("寄与率","pca_explained_variance_ratio",project<2>,1),
+    API("モデル保存","save_model",saveModel,2),API("モデル読込","load_model",loadModel,1),
+    API("重心分類学習","centroid_fit",centroidFit,2),API("平均法学習","kmeans_fit",kmeansFit,3),
+    API("訓練分割","train_test_split",split,4),
+    API("リッジ回帰","ridge_fit",train<false>,3),
+    API("ロジスティック回帰","logistic_fit",train<true>,4),
+    API("一括予測","predict_batch",batch<false>,2),
+    API("確率予測","predict_proba",batch<true>,2),
+    API("二値評価","binary_report",report,2),
     API("標準化学習","scale_fit",scaleFit,1),
     API("標準化","transform",transformColumn<false>,2),
     API("標準化解除","inverse_transform",transformColumn<true>,2),
