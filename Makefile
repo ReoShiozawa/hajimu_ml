@@ -24,6 +24,7 @@ test: all
 	python3 stress.py ml "$(HAJIMU)"
 	python3 tests/regression.py "$(HAJIMU)"
 	python3 tests/workflow.py "$(HAJIMU)"
+	python3 tests/range_error.py "$(HAJIMU)"
 all: $(addprefix hajimu_,$(addsuffix .hjp,$(PACKAGES)))
 hajimu_ml.hjp: ml/workflow.hpp ml/models.hpp ml/trees.hpp ml/cv.hpp ml/pca.hpp
 hajimu_%.hjp: %/plugin.cpp common.hpp $(wildcard db.hpp files.hpp output.hpp) $(SDK)/hajimu_plugin.h $(SDK)/hajimu_abi.h

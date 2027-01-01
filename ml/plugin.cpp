@@ -58,17 +58,45 @@ static Value predict(int,Args a){
     check(isfinite(y),"計算範囲外です");
     return hajimu_number(y);
 }
+// 誤差を仮数と指数に分け、最大指数に合わせた単位で正の総和を作る。
+// 各誤差を先に n や sqrt(n) で割ると、非零の非正規化数が0へ丸められる。
+// 逆に異符号の巨大な実測・予測値は差自体が double の上限を超え得る。
+// 最後に平均/二乗平均平方根を元の単位へ戻し、真の結果が範囲外なら拒否する。
+template<bool squared> static double averageError(int n,Args a){
+    bool nonzero=false;
+    int top=0;
+    double total=0,correction=0;
+    for(int i=0;i<n;i++){
+        double x=num(at(a[0],i)),y=num(at(a[1],i)),diff=x-y;
+        int bonus=0;
+        if(!isfinite(diff)){diff=x*0.5-y*0.5;bonus=1;}
+        if(diff==0) continue;
+        int exponent=0;
+        const double mantissa=frexp(abs(diff),&exponent);
+        exponent+=bonus;
+        if(!nonzero){top=exponent;nonzero=true;}
+        else if(exponent>top){
+            int shift=(top-exponent)*(squared?2:1);
+            total=scalbn(total,shift);correction=scalbn(correction,shift);
+            top=exponent;
+        }
+        double term=scalbn(mantissa,exponent-top);
+        if constexpr(squared) term*=term;
+        double next=total+term;
+        correction+=abs(total)>=abs(term)?(total-next)+term:(term-next)+total;
+        total=next;
+    }
+    if(!nonzero) return 0;
+    double ratio=(total+correction)/n;
+    if constexpr(squared) ratio=sqrt(ratio);
+    double value=scalbn(ratio,top);
+    check(isfinite(value),"評価値が計算範囲外です");
+    return value;
+}
 static Value rmse(int,Args a){
     int n=len(a[0]);
     check(n>0 && len(a[1])==n,"実測値と予測値の数を揃えてください");
-    double total=0;
-    double root=sqrt(double(n));
-    for(int i=0;i<n;i++){
-        double x=num(at(a[0],i)),y=num(at(a[1],i)),d=x-y;
-        total=hypot(total,isfinite(d)?d/root:x/root-y/root);
-    }
-    check(isfinite(total),"計算範囲外です");
-    return hajimu_number(total);
+    return hajimu_number(averageError<true>(n,a));
 }
 // 同距離なら学習データの順、同票なら最も近いクラスを優先。
 static Value classify(int,Args a){
@@ -120,7 +148,13 @@ template<bool inverse> static Value transformColumn(int,Args a){
     vector<double> values;
     for(int i=0;i<len(a[0]);i++){
         double x=num(at(a[0],i));
-        double result=inverse?fma(x,scale,mean):(x-mean)/scale;
+        double result;
+        if constexpr(inverse) result=fma(x,scale,mean);
+        else {
+            double diff=x-mean;
+            // 同じ有限の尺度で割ると表現できる結果は、差だけの桁溢れで拒否しない。
+            result=isfinite(diff)?diff/scale:x/scale-mean/scale;
+        }
         check(isfinite(result),"変換結果が計算範囲外です");
         values.push_back(result);
     }
@@ -132,6 +166,7 @@ enum class Metric { Accuracy, MAE, R2 };
 template<Metric mode> static Value measure(int,Args a){
     int n=len(a[0]);
     check(n>0 && len(a[1])==n,"実測値と予測値の数を揃えてください");
+    if constexpr(mode==Metric::MAE) return hajimu_number(averageError<false>(n,a));
     double total=0;
     if constexpr(mode==Metric::R2){
         Column actual(a[0]);
@@ -149,10 +184,6 @@ template<Metric mode> static Value measure(int,Args a){
     } else for(int i=0;i<n;i++){
         double x=num(at(a[0],i)),y=num(at(a[1],i));
         if constexpr(mode==Metric::Accuracy) total+=x==y;
-        else {
-            double d=x-y;
-            total+=isfinite(d)?abs(d)/n:abs(x/n-y/n);
-        }
     }
     if constexpr(mode==Metric::Accuracy) total/=n;
     check(isfinite(total),"評価値が計算範囲外です");
